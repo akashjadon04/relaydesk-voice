@@ -49,3 +49,35 @@ test('unsigned websocket upgrade is rejected', async t => {
   const socket = new WebSocket('ws://127.0.0.1:' + server.address().port + '/relay');
   await assert.rejects(once(socket, 'open'), /403/);
 });
+
+test('an interrupted model result cannot send stale speech or reserve a slot', async t => {
+  const store = new Store();
+  let begin, finish;
+  const started = new Promise(resolve => { begin = resolve; });
+  const { server, wss } = createServer({
+    origin, authToken: token, store,
+    classify: () => {
+      begin();
+      return new Promise(resolve => { finish = resolve; });
+    }
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(async () => { wss.close(); await new Promise(r => server.close(r)); store.close(); });
+  const socket = new WebSocket('ws://127.0.0.1:' + server.address().port + '/relay', {
+    headers: { 'x-twilio-signature': sign('wss://relay.example/relay') }
+  });
+  await once(socket, 'open');
+  const callSid = 'CA' + 'b'.repeat(32);
+  socket.send(JSON.stringify({ type: 'setup', callSid }));
+  socket.send(JSON.stringify({ type: 'prompt', voicePrompt: 'list slots', last: true }));
+  await started;
+  // The following prompt is an exact confirmation, so it does not need the model.
+  socket.send(JSON.stringify({ type: 'interrupt' }));
+  const reply = once(socket, 'message');
+  socket.send(JSON.stringify({ type: 'prompt', voicePrompt: 'confirm booking', last: true }));
+  const [raw] = await reply;
+  assert.match(JSON.parse(raw.toString()).token, /no time to confirm/);
+  finish('LIST');
+  assert.equal(store.booking(callSid), undefined);
+  socket.close(); await once(socket, 'close');
+});
