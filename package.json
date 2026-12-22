@@ -1,0 +1,23 @@
+{
+  "name": "relaydesk-voice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "demo": "node src/demo.js",
+    "model:smoke": "node src/model-smoke.js"
+  },
+  "dependencies": {
+    "twilio": "5.10.4",
+    "ws": "8.18.3"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "3.8.1"
+  }
+}
